@@ -4,13 +4,13 @@ Download original images from Wikimedia Commons, Wikipedia and other Wikimedia p
 
 ![Qt6 preview of the images used by the Sea otter article](docs/preview.png)
 
-The GUI follows the active Qt platform theme for widgets, fonts, colors and icons. The section strips and button layout follow Muon’s settings window. WikiFetch remembers the window size and pane widths.
+The GUI follows the active Qt platform theme for widgets, fonts, colors and icons. The layout follows the QNX Photon Find window. WikiFetch remembers your window size and opens with **Advanced** collapsed.
 
 ## Start here
 
-Open **WikiFetch** from the application menu or run `wikifetch-gui`. Paste a wiki URL, `Category:Birds`, `File:Example.jpg`, or a page title. Add more sources on separate lines. Use **Preview** to check names, sizes and dimensions without downloading images. Double-click a result to open its description page or read the error. **Download** queries the current selection again and saves all matches to the chosen folder.
+Open **WikiFetch** from the application menu or run `wikifetch-gui`. Paste a wiki URL, `Category:Birds`, `File:Example.jpg`, or a page title. Add more sources on separate lines or import a list with the button next to **Source**. Choose a destination under **Path**. Expand **Advanced** for recursion, filters, transfer limits and credits. Use **Preview** to check names, sizes and dimensions without downloading images. Double-click a result to open its description page or read the error. **Download** queries the current selection again and saves all matches to the chosen folder.
 
-On first use, enter a public profile URL or email for Wikimedia's [User-Agent policy](https://foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_User-Agent_Policy). A wiki user page where you can be reached works. Both interfaces send the contact in request headers and share a local file at `~/.config/wikifetch/contact` (under `XDG_CONFIG_HOME` if set). The GUI's **Contact** button changes it. The GUI also remembers the last sources, folder and settings, except permission to overwrite.
+On first use, enter a public profile URL or email for Wikimedia's [User-Agent policy](https://foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_User-Agent_Policy). A wiki user page where you can be reached works. Both interfaces send the contact in request headers and share a local file at `~/.config/wikifetch/contact` (under `XDG_CONFIG_HOME` if set). The **Contact** button under **Advanced** changes it. The GUI also remembers the last sources, folder and settings, except permission to overwrite.
 
 The interactive CLI prompts on first use. For unattended use, set `WIKIFETCH_CONTACT` or pass `--contact`. To save it permanently, substitute your own profile in this example.
 
@@ -50,7 +50,7 @@ wikifetch --help
 ## Selection and output
 
 - Bare titles refer to pages on Commons. Use `-d` to set a different project. URLs supply their own project. Use the wiki description page URL for individual files. The English `Category:` and `File:` prefixes work across projects. For localized namespace names use `-c` or `--image` with the title alone.
-- CLI recursion defaults to off. `--depth 2` includes children and grandchildren. `-r` follows every reachable subcategory. In Qt, check **Subcategories** and select **All levels** for unrestricted traversal. The queue is breadth-first and skips cycles. Large categories can reach much of Commons. Start with a depth and image limit.
+- CLI recursion defaults to off. `--depth 2` includes children and grandchildren. `-r` follows every reachable subcategory. In Qt, expand **Advanced**, check **Subcategories** and select **All levels** for unrestricted traversal. The queue is breadth-first and skips cycles. Large categories can reach much of Commons. Start with a depth and image limit.
 - Only image MIME types are included, including SVG and animated GIF originals. No conversion takes place. Size limits use decimal MB. `--limit` counts unique matching images across sources, including existing files. It does not bound the number of categories scanned if few images match.
 - Results go in one flat folder. The CLI defaults to a folder named after a single category or page, otherwise `./Wikimedia`. The GUI defaults to the desktop downloads folder under `Wikimedia`. Name collisions between different originals are reported. Use separate output folders for these.
 - `--metadata` writes `.wikifetch/metadata/<filename>.json` under the output folder. Fields include the source page, file URL, checksum, dimensions and available credit and license data. Some credits contain untrusted HTML. Check each file page for attribution and reuse conditions.

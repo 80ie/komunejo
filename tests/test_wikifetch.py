@@ -252,6 +252,18 @@ def test_gui(opt, job, monkeypatch):
     app = create_app()
     win = Window([source("File:Photo.jpg")], opt.out, CONTACT)
     win.show()
+    app.processEvents()
+    assert not win.options.isVisible()
+    height = win.input.height()
+    win.input.appendPlainText("File:Another.jpg")
+    assert win.input.height() > height
+    win.input.setPlainText("File:Photo.jpg")
+    win.advanced.click()
+    assert win.options.isVisible()
+    win.recursive.setChecked(True)
+    win.depth.setValue(2)
+    win.advanced.click()
+    assert not win.options.isVisible() and "Depth 2" in win.active_options.text()
     monkeypatch.setattr(Network, "get", lambda *a, **kw: Response([DATA]))
     for btn, state in [
         (win.preview, "Matched"),
@@ -265,7 +277,13 @@ def test_gui(opt, job, monkeypatch):
         loop.exec()
         app.processEvents()
         assert win.table.item(0, 3).text() == state
+        assert win.job.opt.depth == 2 and not win.progress.isVisible()
     win.close()
+    restored = Window(contact=CONTACT)
+    assert restored.depth.value() == 2 and restored.recursive.isChecked()
+    assert restored.input.toPlainText() == "File:Photo.jpg"
+    assert restored.options.isHidden()
+    restored.close()
 
 
 def test_one_api_call_for_50_images(monkeypatch, opt):
