@@ -5,14 +5,13 @@ from pathlib import Path
 from urllib.parse import quote
 
 from PyQt6.QtCore import QSettings, QStandardPaths, Qt, QThread, QUrl, pyqtSignal
-from PyQt6.QtGui import QColor, QDesktopServices, QIcon, QPalette
+from PyQt6.QtGui import QDesktopServices, QIcon, QPalette
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QApplication,
     QCheckBox,
     QDoubleSpinBox,
     QFileDialog,
-    QFormLayout,
     QFrame,
     QHBoxLayout,
     QHeaderView,
@@ -22,72 +21,16 @@ from PyQt6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QProgressBar,
-    QPushButton,
     QSpinBox,
     QSplitter,
-    QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
-    QTabWidget,
-    QVBoxLayout,
     QWidget,
 )
 
 from .engine import run
 from .model import COMMONS, Options, contact_default, human, read_list, save_contact, source
-
-STYLE = """
-QWidget { color:#193637; font-size:14px; }
-QWidget#root { background:#f1f5f4; }
-QFrame#panel, QTabWidget::pane { background:white; border:1px solid #d6e1df; border-radius:10px; }
-QLabel#wordmark { font-size:24px; font-weight:700; }
-QLabel#section { font-size:16px; font-weight:600; }
-QLabel#muted { color:#52696a; font-size:13px; }
-QLabel#number { font-size:21px; font-weight:600; color:#096861; }
-QAbstractSpinBox { min-height:33px; }
-QPushButton,QLineEdit,QPlainTextEdit { padding:7px; border-radius:6px; border:1px solid #c7d7d5; background:white; }
-QPushButton { padding:8px 13px; font-weight:600; color:#12635e; }
-QPushButton:hover { background:#e2f4ed; }
-QPushButton:pressed { background:#cee7df; }
-QPushButton#primary { color:white; background:#096861; border:1px solid #096861; }
-QPushButton#primary:hover { background:#085750; }
-QPushButton#stop { color:#a23a26; }
-QPushButton#stop:disabled { color:#879998; }
-QWidget:disabled { color:#879998; }
-QPushButton#primary:disabled { background:#98b3ae; border-color:#98b3ae; }
-QLineEdit:focus,QPlainTextEdit:focus { border-color:#168778; }
-QTabBar::tab { padding:8px 16px; border-bottom:2px solid transparent; color:#57706e; }
-QTabBar::tab:selected { border-bottom:2px solid #127c72; color:#096861; font-weight:600; }
-QTableWidget { border:0; background:white; alternate-background-color:#f5f9f8; selection-background-color:#c5ebe1; selection-color:#183b39; }
-QHeaderView::section { background:#eef4f2; color:#435f5d; border:0; text-align:left; padding:8px; }
-QProgressBar { background:#dae6e3; border:none; border-radius:3px; max-height:6px; }
-QProgressBar::chunk { background:#168778; border-radius:3px; }
-QToolTip { background:white; color:#193637; border:1px solid #c7d7d5; }
-"""
-
-
-def label(text, style=""):
-    field = QLabel(text)
-    field.setTextFormat(Qt.TextFormat.PlainText)
-    field.setObjectName(style)
-    return field
-
-
-def button(text, action, style=""):
-    widget = QPushButton(text)
-    widget.setObjectName(style)
-    widget.clicked.connect(action)
-    return widget
-
-
-def row(*items):
-    layout = QHBoxLayout()
-    for item in items:
-        if item is None:
-            layout.addStretch()
-        else:
-            layout.addWidget(item)
-    return layout
+from .panes import button, column, divider, fields, row, section
 
 
 def spin(maximum, default=0, minimum=0, zero="Any", suffix=""):
@@ -127,62 +70,56 @@ class Window(QWidget):
         self.job = None
         self.closing = False
         self.setWindowTitle("WikiFetch")
-        self.setObjectName("root")
-        self.resize(1110, 760)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(20, 14, 20, 18)
-        layout.setSpacing(14)
-        logo = label("")
-        logo.setPixmap(QApplication.windowIcon().pixmap(38, 38))
-        self.identity = button("Contact…", self.edit_contact)
-        layout.addLayout(
-            row(
-                logo,
-                label("WikiFetch", "wordmark"),
-                label("  Wikimedia image downloader", "muted"),
-                None,
-                self.identity,
-            )
-        )
-        split = QSplitter()
-        split.setHandleWidth(14)
-        layout.addWidget(split, 1)
-        self.panel = QFrame()
-        self.panel.setObjectName("panel")
-        self.panel.setMinimumWidth(350)
-        split.addWidget(self.panel)
-        form = QVBoxLayout(self.panel)
-        form.setContentsMargins(17, 15, 17, 17)
-        form.setSpacing(10)
-        form.addLayout(
-            row(label("Sources", "section"), None, button("Import list…", self.import_list))
-        )
+        self.resize(982, 604)
+        layout = column(self)
+        self.split = QSplitter()
+        self.split.setChildrenCollapsible(False)
+        self.split.setHandleWidth(2)
+        layout.addWidget(self.split, 1)
+        self.panel = QWidget()
+        self.split.addWidget(self.panel)
+        self.build_options(sources)
+        self.build_files(out)
+        separator = QFrame()
+        separator.setFrameShape(QFrame.Shape.VLine)
+        separator.setFrameShadow(QFrame.Shadow.Sunken)
+        column(self.split.handle(1)).addWidget(separator)
+        self.split.setSizes([320, 660])
+        self.split.setStretchFactor(1, 1)
+        self.build_footer(layout)
+        if self.settings.contains("geometry"):
+            self.restoreGeometry(self.settings.value("geometry"))
+            self.split.restoreState(self.settings.value("split"))
+        self.rows = {}
+        self.links = {}
+        self.load_options()
+
+    def build_options(self, sources):
+        left = column(self.panel)
+        src = section(left, "Sources", 1)
         self.input = QPlainTextEdit()
-        self.input.setPlaceholderText(
-            "Paste wiki URLs or titles, one per line\nCategory:Birds\nFile:Example.jpg"
-        )
-        self.input.setMinimumHeight(85)
-        self.input.setMaximumHeight(190)
+        self.input.setToolTip("One wiki URL, page, Category: or File: title per line")
+        self.input.setMinimumHeight(self.fontMetrics().height() * 3 + 12)
         self.input.setPlainText(
             "\n".join(map(url_for, sources)) or self.settings.value("sources", "")
         )
-        form.addWidget(self.input, 1)
+        src.addWidget(self.input, 1)
         self.domain = QLineEdit(self.settings.value("domain", COMMONS))
-        self.domain.setToolTip("Used for titles without a URL. Bare titles are treated as pages.")
-        form.addLayout(row(label("Default wiki"), self.domain))
+        self.domain.setCursorPosition(0)
+        self.domain.setMinimumWidth(self.domain.fontMetrics().horizontalAdvance(COMMONS) + 12)
+        self.domain.setToolTip("Default wiki for bare titles")
+        src.addLayout(row(QLabel("Wiki"), self.domain, button("Import…", self.import_list)))
         self.recursive = QCheckBox("Subcategories")
-        self.depth = spin(999, 1, zero="All levels", suffix=" deep")
+        self.depth = spin(999, 1, zero="All levels")
         self.depth.setEnabled(False)
         self.recursive.toggled.connect(self.depth.setEnabled)
-        form.addLayout(row(self.recursive, None, label("Depth"), self.depth))
-        self.tabs = QTabWidget()
-        form.addWidget(self.tabs)
-        selection = QWidget()
-        opts = QFormLayout(selection)
-        opts.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        src.addLayout(row(self.recursive, None, QLabel("Depth"), self.depth))
+
+        selection = section(left, "Selection")
+        opts = fields(selection)
         self.limit = spin(99999999, zero="Unlimited")
         self.ext = QLineEdit()
-        self.ext.setPlaceholderText("All images  ·  jpg,png,…")
+        self.ext.setToolTip("Comma-separated extensions, e.g. jpg,png")
         self.min_w = spin(999999, suffix=" px")
         self.min_h = spin(999999, suffix=" px")
         self.max_mb = spin(999999, suffix=" MB")
@@ -190,11 +127,10 @@ class Window(QWidget):
         opts.addRow("Extensions", self.ext)
         opts.addRow("Min. width", self.min_w)
         opts.addRow("Min. height", self.min_h)
-        opts.addRow("Max. file size", self.max_mb)
-        self.tabs.addTab(selection, "Selection")
-        transfer = QWidget()
-        opts = QFormLayout(transfer)
-        opts.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        opts.addRow("Max. size", self.max_mb)
+
+        transfer = section(left, "Transfer")
+        opts = fields(transfer)
         self.jobs = spin(2, 2, 1)
         self.speed = QDoubleSpinBox()
         self.speed.setDecimals(1)
@@ -202,105 +138,109 @@ class Window(QWidget):
         self.speed.setSuffix(" Mbps")
         self.speed.setValue(24)
         self.retries = spin(50, 4, zero="None")
-        self.metadata = QCheckBox("Save credits and license JSON")
-        self.overwrite = QCheckBox("Replace differing files after verification")
         opts.addRow("Parallel files", self.jobs)
         opts.addRow("Speed limit", self.speed)
         opts.addRow("Retries", self.retries)
-        opts.addRow(self.metadata)
-        opts.addRow(self.overwrite)
-        self.tabs.addTab(transfer, "Transfer")
-        form.addWidget(label("Save to", "section"))
+        self.metadata = QCheckBox("Save credits")
+        self.metadata.setToolTip("Write credits and license data as JSON")
+        self.overwrite = QCheckBox("Replace differing files")
+        self.overwrite.setToolTip("Replace only after checksum verification")
+        transfer.addWidget(self.metadata)
+        transfer.addWidget(self.overwrite)
+
+    def build_files(self, out):
+        pane = QWidget()
+        self.split.addWidget(pane)
+        right = column(pane)
+        files = section(right, "Files", 1, 7)
+        self.table = QTableWidget(0, 4)
+        self.table.setHorizontalHeaderLabels(["Filename", "Dimensions", "Size", "Status"])
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.table.setAlternatingRowColors(True)
+        self.table.setShowGrid(False)
+        self.table.setWordWrap(False)
+        self.table.setToolTip("Double-click for the file page or error details")
+        self.table.verticalHeader().hide()
+        self.table.verticalHeader().setDefaultSectionSize(max(21, self.fontMetrics().height() + 4))
+        header = self.table.horizontalHeader()
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        for i, text in enumerate(["99999 × 99999", "999.9 MB", "Downloading"], 1):
+            self.table.setColumnWidth(i, self.fontMetrics().horizontalAdvance(text) + 17)
+        self.table.cellDoubleClicked.connect(self.inspect_row)
+        files.addWidget(self.table, 1)
+        self.errors = QCheckBox("Errors only")
+        self.errors.toggled.connect(self.filter_rows)
+        self.metrics = []
+        counts = QHBoxLayout()
+        counts.setSpacing(4)
+        for name, value in [
+            ("Images", "0"),
+            ("Size", "0 B"),
+            ("Verified", "0"),
+            ("Received", "0 B"),
+        ]:
+            field = QLabel(value)
+            self.metrics.append(field)
+            counts.addWidget(QLabel(name + ":"))
+            counts.addWidget(field)
+            counts.addStretch()
+        counts.addWidget(self.errors)
+        files.addLayout(counts)
+        destination = section(right, "Destination")
         default = (
             Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation))
             / "Wikimedia"
         )
         self.path = QLineEdit(str(out or self.settings.value("path", str(default))))
         self.path.setCursorPosition(0)
-        form.addLayout(row(self.path, button("Browse…", self.browse)))
-        self.preview = button("Preview", lambda: self.start(True))
-        self.download = button("Download", lambda: self.start(False), "primary")
-        form.addLayout(row(self.preview, self.download))
-        results = QFrame()
-        results.setObjectName("panel")
-        split.addWidget(results)
-        split.setSizes([375, 685])
-        split.setCollapsible(0, False)
-        split.setCollapsible(1, False)
-        split.setStretchFactor(1, 1)
-        right = QVBoxLayout(results)
-        right.setContentsMargins(18, 18, 18, 16)
-        right.setSpacing(14)
-        metrics = QHBoxLayout()
-        self.metrics = []
-        for title, value in [
-            ("Images", "0"),
-            ("Total size", "0 B"),
-            ("Verified", "0"),
-            ("Received", "0 B"),
-        ]:
-            block = QVBoxLayout()
-            metric = label(value, "number")
-            block.addWidget(metric)
-            block.addWidget(label(title, "muted"))
-            self.metrics.append(metric)
-            metrics.addLayout(block)
-        right.addLayout(metrics)
+        self.browse_button = button("Browse…", self.browse)
+        destination.addLayout(row(self.path, self.browse_button, button("Open", self.open_folder)))
         self.progress = QProgressBar()
         self.progress.setTextVisible(False)
         self.progress.setValue(0)
-        right.addWidget(self.progress)
-        self.errors = QCheckBox("Errors only")
-        self.errors.toggled.connect(self.filter_rows)
-        right.addLayout(
-            row(
-                label("Files", "section"),
-                None,
-                self.errors,
-                button("Open folder", self.open_folder),
-            )
-        )
-        self.stack = QStackedWidget()
-        empty = QWidget()
-        center = QVBoxLayout(empty)
-        center.addStretch()
-        for text, style in [
-            ("No files yet", "section"),
-            ("Preview a source to check image sizes before downloading.", "muted"),
-        ]:
-            msg = label(text, style)
-            msg.setWordWrap(True)
-            msg.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            center.addWidget(msg)
-        center.addStretch()
-        self.stack.addWidget(empty)
-        self.table = QTableWidget(0, 4)
-        self.table.setHorizontalHeaderLabels(["Filename", "Dimensions", "Size", "Status"])
-        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.table.setAlternatingRowColors(True)
-        self.table.setWordWrap(False)
-        self.table.setShowGrid(False)
-        self.table.verticalHeader().hide()
-        self.table.verticalHeader().setDefaultSectionSize(34)
-        header = self.table.horizontalHeader()
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        for i, width in enumerate([116, 88, 125], 1):
-            self.table.setColumnWidth(i, width)
-        self.table.cellDoubleClicked.connect(self.inspect_row)
-        self.stack.addWidget(self.table)
-        right.addWidget(self.stack, 1)
-        self.status = label("Ready  ·  Double-click a result for details.", "muted")
+        self.progress.setFixedHeight(15)
+        destination.addWidget(self.progress)
+        self.status = QLabel("Ready")
+        self.status.setTextFormat(Qt.TextFormat.PlainText)
         self.status.setWordWrap(True)
-        self.status.setMinimumWidth(180)
-        self.status.setMaximumHeight(68)
-        self.stop = button("Stop", self.cancel, "stop")
-        self.stop.setMaximumWidth(100)
+        self.status.setMinimumWidth(120)
+        self.status.setFixedHeight(self.fontMetrics().height() * 2 + 4)
+        self.status.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        destination.addWidget(self.status)
+
+    def build_footer(self, layout):
+        layout.addWidget(divider())
+        well = QFrame()
+        well.setFrameStyle(QFrame.Shape.Panel | QFrame.Shadow.Sunken)
+        well.setBackgroundRole(QPalette.ColorRole.Mid)
+        well.setAutoFillBackground(True)
+        layout.addWidget(well)
+        self.identity = button("Contact…", self.edit_contact)
+        self.preview = button("Preview", lambda: self.start(True))
+        self.download = button("Download", lambda: self.start(False))
+        self.stop = button("Stop", self.cancel)
         self.stop.setEnabled(False)
-        right.addLayout(row(self.status, self.stop))
-        self.rows = {}
-        self.links = {}
+        buttons = row(self.identity, None, self.stop, self.preview, self.download)
+        buttons.setSpacing(2)
+        buttons.setContentsMargins(5, 4, 5, 4)
+        well.setLayout(buttons)
+
+    def busy(self, running):
+        for widget in (
+            self.panel,
+            self.identity,
+            self.path,
+            self.browse_button,
+            self.preview,
+            self.download,
+        ):
+            widget.setEnabled(not running)
+        self.stop.setEnabled(running)
+
+    def load_options(self):
         self.controls = [
             "recursive",
             "depth",
@@ -326,6 +266,8 @@ class Window(QWidget):
                 field.setValue(self.settings.value(name, type=type(field.value())))
 
     def remember(self):
+        self.settings.setValue("geometry", self.saveGeometry())
+        self.settings.setValue("split", self.split.saveState())
         self.settings.setValue("path", self.path.text())
         self.settings.setValue("domain", self.domain.text())
         self.settings.setValue("sources", self.input.toPlainText())
@@ -367,7 +309,7 @@ class Window(QWidget):
         value, ok = QInputDialog.getText(
             self,
             "Wikimedia contact",
-            "Public profile URL or email address\n\nWikiFetch includes this in requests to Wikimedia and saves\nit locally for the app and CLI. A public wiki user page works.",
+            "Public profile URL or email for Wikimedia\nSaved locally and sent in request headers",
             text=self.contact,
         )
         if ok:
@@ -388,7 +330,7 @@ class Window(QWidget):
             ]
             if not sources:
                 self.input.setFocus()
-                self.status.setText("Enter at least one source first.")
+                self.status.setText("No sources")
                 return
             if not self.path.text().strip():
                 raise ValueError("Choose a destination folder.")
@@ -415,10 +357,7 @@ class Window(QWidget):
             QMessageBox.warning(self, "Check job settings", str(exc))
             return
         self.remember()
-        self.panel.setEnabled(False)
-        self.identity.setEnabled(False)
-        self.stop.setEnabled(True)
-        self.stack.setCurrentIndex(1)
+        self.busy(True)
         self.table.setRowCount(0)
         self.errors.setChecked(False)
         self.rows.clear()
@@ -435,7 +374,7 @@ class Window(QWidget):
     def cancel(self):
         self.job.stop.set()
         self.stop.setEnabled(False)
-        self.status.setText("Stopping after current network reads…")
+        self.status.setText("Stopping…")
 
     def closeEvent(self, event):
         if self.job and self.job.isRunning():
@@ -448,9 +387,7 @@ class Window(QWidget):
 
     def finished(self):
         self.progress.setRange(0, 100)
-        self.stop.setEnabled(False)
-        self.panel.setEnabled(True)
-        self.identity.setEnabled(True)
+        self.busy(False)
         if self.closing:
             self.close()
 
@@ -489,17 +426,17 @@ class Window(QWidget):
             self.progress.setRange(0, 100)
             self.progress.setValue(0 if e["cancelled"] else 100)
             if e["cancelled"]:
-                text = "Stopped. Run again to resume partial downloads."
+                text = "Stopped"
                 for index in self.rows.values():
                     item = self.table.item(index, 3)
                     if item.text() in ("Downloading", "Queued"):
                         item.setText("Stopped")
             elif self.job.opt.dry_run:
-                text = f"Preview complete · {e['found']} matching images · {e['failed']} errors"
+                text = "Preview complete" if not e["failed"] else "Preview finished with errors"
             else:
                 text = f"{e['downloaded']} downloaded · {e['verified']} already verified · {e['failed']} errors · {e['seconds']} s"
             if not e["found"] and not e["failed"] and not e["cancelled"]:
-                text = "No matching images. Check the title, filters or subcategory depth."
+                text = "No matching images"
             self.status.setText(text)
             return
         if kind == "traffic":
@@ -518,7 +455,6 @@ class Window(QWidget):
                 index = self.table.rowCount()
                 self.table.insertRow(index)
                 self.rows[name] = index
-                self.stack.setCurrentIndex(1)
                 values = [name, "", "", ""]
                 if kind == "found":
                     self.count += 1
@@ -528,6 +464,12 @@ class Window(QWidget):
                     values[2] = human(e["size"])
                 for col, text in enumerate(values):
                     item = QTableWidgetItem(text)
+                    if col == 0:
+                        item.setIcon(
+                            QIcon.fromTheme(
+                                "image-x-generic" if kind == "found" else "dialog-warning"
+                            )
+                        )
                     item.setToolTip(text)
                     self.table.setItem(index, col, item)
             index = self.rows[name]
@@ -536,11 +478,11 @@ class Window(QWidget):
             if kind == "found":
                 state = "Matched" if self.job.opt.dry_run else "Queued"
             elif kind in ("downloaded", "verified"):
-                item.setForeground(QColor("#087360"))
+                item.setIcon(QIcon.fromTheme("dialog-ok-apply"))
                 self.complete += 1
             elif kind == "failed":
                 self.failed += 1
-                item.setForeground(QColor("#ad3524"))
+                item.setIcon(QIcon.fromTheme("dialog-warning"))
                 item.setToolTip(name + "\n" + e["detail"])
                 self.status.setText(e["detail"])
             item.setText(state)
@@ -550,12 +492,9 @@ class Window(QWidget):
 
 def create_app():
     app = QApplication([sys.argv[0]])
-    app.setStyle("Fusion")
-    palette = app.style().standardPalette()
-    palette.setColor(QPalette.ColorRole.PlaceholderText, QColor("#65817e"))
-    app.setPalette(palette)
-    app.setStyleSheet(STYLE)
-    app.setWindowIcon(QIcon(str(Path(__file__).with_name("icon.svg"))))
+    app.setWindowIcon(
+        QIcon.fromTheme("folder-download", QIcon(str(Path(__file__).with_name("icon.svg"))))
+    )
     app.setDesktopFileName("wikifetch")
     return app
 

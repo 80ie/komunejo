@@ -4,6 +4,8 @@ Download original images from Wikimedia Commons, Wikipedia and other Wikimedia p
 
 ![Qt6 preview of the images used by the Sea otter article](docs/preview.png)
 
+The GUI follows the active Qt platform theme for widgets, fonts, colors and icons. The section strips and button layout follow Muon’s settings window. WikiFetch remembers the window size and pane widths.
+
 ## Start here
 
 Open **WikiFetch** from the application menu or run `wikifetch-gui`. Paste a wiki URL, `Category:Birds`, `File:Example.jpg`, or a page title. Add more sources on separate lines. Use **Preview** to check names, sizes and dimensions without downloading images. Double-click a result to open its description page or read the error. **Download** queries the current selection again and saves all matches to the chosen folder.
