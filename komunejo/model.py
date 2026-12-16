@@ -3,22 +3,29 @@ import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from sys import platform
+from unicodedata import normalize
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from .local import atomic_text, user_dir
+
 COMMONS = "commons.wikimedia.org"
-CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "wikifetch"
 HOST = re.compile(
     r"(?:[a-z0-9-]+\.)*(?:wikimedia|wikipedia|wiktionary|wikibooks|wikinews|wikiquote|wikisource|wikiversity|wikivoyage|wikidata|mediawiki|wikifunctions)\.org"
 )
+WINDOWS_DEVICE = re.compile(r"CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[1-9¹²³]")
 
 
 def contact_default():
-    if value := os.environ.get("WIKIFETCH_CONTACT"):
+    if value := os.environ.get("KOMUNEJO_CONTACT") or os.environ.get("WIKIFETCH_CONTACT"):
         return value
-    try:
-        return (CONFIG / "contact").read_text().strip()
-    except FileNotFoundError:
-        return ""
+    folder = user_dir()
+    for base in (folder, folder.with_name("wikifetch")):
+        try:
+            return (base / "contact").read_text(encoding="utf-8").strip()
+        except FileNotFoundError:
+            continue
+    return ""
 
 
 def check_contact(value):
@@ -32,14 +39,21 @@ def check_contact(value):
 
 def save_contact(value):
     check_contact(value)
-    CONFIG.mkdir(parents=True, exist_ok=True)
-    path = CONFIG / "contact"
-    with open(path, "w", opener=lambda p, f: os.open(p, f | os.O_NOFOLLOW, 0o600)) as stream:
+    folder = user_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / "contact"
+    if path.is_symlink():
+        raise ValueError("Refusing to write through a symbolic link")
+    with atomic_text(path) as stream:
         stream.write(value + "\n")
 
 
 def safe_name(title):
     name = re.sub(r"[\x00-\x1f/\\\x7f]", "_", title).strip()
+    if platform == "win32":
+        name = re.sub(r'[<>:"|?*]', "_", name).rstrip(". ")
+        if WINDOWS_DEVICE.fullmatch(name.partition(".")[0].rstrip().upper()):
+            name = "_" + name
     if not name.strip(". ") or name.startswith("."):
         name = "_" + name
     if len(name.encode()) > 230:
@@ -50,6 +64,14 @@ def safe_name(title):
             + hashlib.sha256(name.encode()).hexdigest()[:16]
             + suffix[:7]
         )
+    return name.rstrip(". ") if platform == "win32" else name
+
+
+def filename_key(name):
+    if platform == "darwin":
+        return normalize("NFC", name.casefold())
+    if platform == "win32":
+        return name.casefold()
     return name
 
 

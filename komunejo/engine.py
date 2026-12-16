@@ -1,32 +1,48 @@
-import fcntl
+import errno
 import hashlib
 import json
 import os
+import sys
 import threading
 import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import contextmanager
 from dataclasses import asdict
-from pathlib import Path
 
 import requests
 
 from .discovery import discover
+from .local import atomic_text, user_dir
 from .network import Cancelled, Network, Temporary
+
+if sys.platform == "win32":
+    import msvcrt
+else:
+    import fcntl
 
 
 @contextmanager
 def run_lock():
-    state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "wikifetch"
+    state = user_dir(state=True)
     state.mkdir(parents=True, exist_ok=True)
-    with (state / "running.lock").open("w") as stream:
+    with (state / "running.lock").open("a+b") as stream:
         try:
-            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+            if sys.platform == "win32":
+                stream.seek(0)
+                msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            if exc.errno not in (errno.EACCES, errno.EAGAIN):
+                raise
             raise ValueError(
-                "WikiFetch is already running a job. Wait or stop it before starting another."
+                "Komunejo is already running a job. Wait or stop it before starting another."
             ) from None
-        yield
+        try:
+            yield
+        finally:
+            if sys.platform == "win32":
+                msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
 
 
 def digest(path, net):
@@ -79,10 +95,9 @@ def transfer(net, image, part):
         raise Temporary("SHA-1 mismatch")
 
 
-def download(net, image):
+def download(net, image, cache):
     opt = net.opt
     dest = opt.out / image.name
-    cache = opt.out / ".wikifetch"
     key = hashlib.sha256(image.name.encode()).hexdigest()[:20] + "-" + image.sha1
     part = cache / (key + ".part")
     if dest.is_symlink() or part.is_symlink():
@@ -97,6 +112,8 @@ def download(net, image):
         net.wait()
         if opt.overwrite:
             part.replace(dest)
+        elif sys.platform == "win32":
+            part.rename(dest)
         else:
             os.link(part, dest)
             part.unlink()
@@ -106,12 +123,8 @@ def download(net, image):
         if folder.is_symlink():
             raise ValueError("Invalid metadata directory")
         folder.mkdir(exist_ok=True)
-        temp = folder / (key + ".tmp")
-        with open(
-            temp, "w", encoding="utf-8", opener=lambda p, f: os.open(p, f | os.O_NOFOLLOW, 0o600)
-        ) as stream:
+        with atomic_text(folder / (image.name + ".json")) as stream:
             json.dump(asdict(image), stream, ensure_ascii=False, indent=2)
-        temp.replace(folder / (image.name + ".json"))
     return result
 
 
@@ -138,7 +151,7 @@ def run(sources, opt, callback, stop=None):
         try:
             net.wait()
             emit("downloading", name=image.name)
-            result = download(net, image)
+            result = download(net, image, cache)
             emit(result, name=image.name)
         except Cancelled:
             return
@@ -147,7 +160,10 @@ def run(sources, opt, callback, stop=None):
 
     with run_lock():
         if not opt.dry_run:
-            cache = opt.out / ".wikifetch"
+            cache = opt.out / ".komunejo"
+            legacy = opt.out / ".wikifetch"
+            if not cache.exists() and legacy.is_dir():
+                cache = legacy
             if cache.is_symlink():
                 raise ValueError("Invalid download cache directory")
             cache.mkdir(parents=True, exist_ok=True)

@@ -1,5 +1,7 @@
 import argparse
+import io
 import json
+import os
 import signal
 import sys
 import threading
@@ -22,17 +24,17 @@ from .model import (
 
 def parser():
     p = argparse.ArgumentParser(
-        prog="wikifetch",
+        prog="komunejo",
         description="Download original Wikimedia images and verify their SHA-1 checksums.",
         epilog="""Examples:
-  wikifetch Category:Birds --depth 1 --limit 30 --dry-run
-  wikifetch -c 'Maps of Vancouver' -r --ext jpg,png -o maps
-  wikifetch https://en.wikipedia.org/wiki/Sea_otter File:Example.jpg
-  wikifetch --list titles.txt --metadata --json > events.jsonl
-  wikifetch --gui""",
+  komunejo Category:Birds --depth 1 --limit 30 --dry-run
+  komunejo -c 'Maps of Vancouver' -r --ext jpg,png -o maps
+  komunejo https://en.wikipedia.org/wiki/Sea_otter File:Example.jpg
+  komunejo --list titles.txt --metadata --json > events.jsonl
+  komunejo --gui""",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p.add_argument("--version", action="version", version=f"WikiFetch {__version__}")
+    p.add_argument("--version", action="version", version=f"Komunejo {__version__}")
     p.add_argument(
         "--gui",
         action="store_true",
@@ -114,7 +116,7 @@ def parser():
         "-m",
         "--metadata",
         action="store_true",
-        help="save credit and license JSON under .wikifetch/metadata/",
+        help="save credit and license JSON under .komunejo/metadata/",
     )
     group.add_argument(
         "-n",
@@ -125,7 +127,7 @@ def parser():
     group.add_argument(
         "--contact",
         default=contact_default(),
-        help="public email or profile URL for Wikimedia (or WIKIFETCH_CONTACT)",
+        help="public email or profile URL for Wikimedia (or KOMUNEJO_CONTACT)",
     )
     group.add_argument(
         "--save-contact", action="store_true", help="remember --contact for both CLI and GUI"
@@ -166,6 +168,10 @@ def report(event, quiet=False):
 
 
 def main():
+    if sys.platform == "win32" and "PYTHONIOENCODING" not in os.environ:
+        for stream in (sys.stdin, sys.stdout, sys.stderr):
+            if isinstance(stream, io.TextIOWrapper):
+                stream.reconfigure(encoding="utf-8", errors=stream.errors)
     p = parser()
     args = p.parse_intermixed_args()
     try:

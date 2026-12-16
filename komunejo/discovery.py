@@ -4,7 +4,7 @@ from urllib.parse import quote, urlsplit
 
 import requests
 
-from .model import Image, Source, safe_name
+from .model import Image, Source, filename_key, safe_name
 from .network import Temporary
 
 
@@ -121,15 +121,16 @@ def discover(net, sources):
                 if image.url in seen or not image.matches(opt):
                     continue
                 seen.add(image.url)
-                if image.name in names:
-                    if names[image.name] != image.sha1:
+                key = filename_key(image.name)
+                if key in names:
+                    if names[key] != image.sha1:
                         net.emit(
                             "failed",
                             name=image.name,
                             detail="Different images share this filename. Use separate folders.",
                         )
                     continue
-                names[image.name] = image.sha1
+                names[key] = image.sha1
                 yield image
                 if opt.limit and len(names) >= opt.limit:
                     return

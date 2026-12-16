@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "wikifetch"
+name = "komunejo"
 version = "1.0.0"
-description = "Resumable Wikimedia image downloader for Linux with Qt6 and CLI interfaces"
+description = "Resumable Wikimedia image downloader with Qt6 and CLI interfaces"
 requires-python = ">=3.11"
 dependencies = ["requests>=2.31,<3"]
 
@@ -14,13 +14,13 @@ gui = ["PyQt6>=6.5,<7"]
 test = ["pytest>=8"]
 
 [project.scripts]
-wikifetch = "wikifetch.__main__:main"
+komunejo = "komunejo.__main__:main"
 
 [project.gui-scripts]
-wikifetch-gui = "wikifetch.gui:launch"
+komunejo-gui = "komunejo.gui:launch"
 
 [tool.setuptools.package-data]
-wikifetch = ["icon.svg"]
+komunejo = ["icon.svg"]
 
 [tool.ruff]
 line-length = 100

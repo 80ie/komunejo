@@ -67,11 +67,15 @@ class Job(QThread):
 class Window(QWidget):
     def __init__(self, sources=(), out=None, contact=""):
         super().__init__()
-        self.settings = QSettings("WikiFetch", "WikiFetch")
+        self.settings = QSettings("Komunejo", "Komunejo")
+        if not self.settings.allKeys():
+            previous = QSettings("WikiFetch", "WikiFetch")
+            for key in previous.allKeys():
+                self.settings.setValue(key, previous.value(key))
         self.contact = contact or contact_default()
         self.job = None
         self.closing = False
-        self.setWindowTitle("WikiFetch")
+        self.setWindowTitle("Komunejo")
         self.resize(714, 482)
         layout = column(self)
         self.panel = QWidget()
@@ -526,7 +530,7 @@ def create_app():
     app.setWindowIcon(
         QIcon.fromTheme("folder-download", QIcon(str(Path(__file__).with_name("icon.svg"))))
     )
-    app.setDesktopFileName("wikifetch")
+    app.setDesktopFileName("komunejo")
     return app
 
 

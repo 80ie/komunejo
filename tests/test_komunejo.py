@@ -1,17 +1,20 @@
 import hashlib
 import json
+import os
+import subprocess
+import sys
 import threading
 from dataclasses import replace
 
 import pytest
 import requests
 
-from wikifetch import model
-from wikifetch.__main__ import main
-from wikifetch.discovery import batches, discover, parse_image
-from wikifetch.engine import run, run_lock
-from wikifetch.model import Options, read_list, safe_name, source
-from wikifetch.network import Network, retry_after
+from komunejo import model
+from komunejo.__main__ import main
+from komunejo.discovery import batches, discover, parse_image
+from komunejo.engine import run, run_lock
+from komunejo.model import Options, read_list, safe_name, source
+from komunejo.network import Network, retry_after
 
 DATA = b"first chunk" + "🦦".encode() * 100
 CONTACT = "https://example.com/user"
@@ -21,8 +24,8 @@ CONTACT = "https://example.com/user"
 def isolate(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.delenv("KOMUNEJO_CONTACT", raising=False)
     monkeypatch.delenv("WIKIFETCH_CONTACT", raising=False)
-    monkeypatch.setattr(model, "CONFIG", tmp_path / "config/wikifetch")
 
     def offline(*args, **kwargs):
         raise AssertionError("Unexpected network request")
@@ -100,6 +103,27 @@ def test_input(tmp_path):
     assert [len(b) for b in batches(["File:x"] * 101)] == [50, 50, 1]
 
 
+def test_windows_filenames(monkeypatch):
+    monkeypatch.setattr(model, "platform", "win32")
+    assert safe_name('C:Photo*?"|<>.jpg') == "C_Photo______.jpg"
+    assert safe_name("NUL .txt") == "_NUL .txt"
+    assert safe_name("COM¹.jpg") == "_COM¹.jpg"
+    assert safe_name("Photo.jpg. ") == "Photo.jpg"
+
+
+@pytest.mark.parametrize(
+    "platform,names",
+    [("win32", ("Photo.jpg", "photo.jpg")), ("darwin", ("CAFÉ.jpg", "Cafe\u0301.jpg"))],
+)
+def test_filename_collision(monkeypatch, opt, platform, names):
+    monkeypatch.setattr(model, "platform", platform)
+    first, second = map(page, names)
+    second["imageinfo"][0]["sha1"] = "b" * 40
+    monkeypatch.setattr(Network, "query", lambda *args: {"query": {"pages": [first, second]}})
+    result = run([source("Category:Photos")], replace(opt, dry_run=True), lambda e: None)
+    assert result["found"] == result["failed"] == 1
+
+
 @pytest.mark.parametrize("depth,expected", [(0, ["A"]), (1, ["A", "B"]), (-1, ["A", "B", "C"])])
 def test_category_cycle(monkeypatch, opt, depth, expected):
     order = []
@@ -150,8 +174,10 @@ def job(monkeypatch, opt):
     return invoke
 
 
-@pytest.mark.parametrize("ranges", [True, False])
-def test_interrupted_and_resume(job, opt, monkeypatch, ranges):
+@pytest.mark.parametrize(
+    "ranges,cache", [(True, ".komunejo"), (False, ".komunejo"), (True, ".wikifetch")]
+)
+def test_interrupted_and_resume(job, opt, monkeypatch, ranges, cache):
     def interrupted(*args, **kw):
         return Response([DATA[:10], requests.ConnectionError("disconnected")])
 
@@ -159,7 +185,9 @@ def test_interrupted_and_resume(job, opt, monkeypatch, ranges):
     assert job()["failed"] == 1
     target = opt.out / "Photo.jpg"
     assert not target.exists()
-    assert next((opt.out / ".wikifetch").glob("*.part")).read_bytes() == DATA[:10]
+    if cache == ".wikifetch":
+        (opt.out / ".komunejo").rename(opt.out / cache)
+    assert next((opt.out / cache).glob("*.part")).read_bytes() == DATA[:10]
 
     def resumed(self, url, headers, stream):
         assert headers["Range"] == "bytes=10-"
@@ -173,12 +201,8 @@ def test_interrupted_and_resume(job, opt, monkeypatch, ranges):
     assert job()["downloaded"] == 1
     assert target.read_bytes() == DATA
     assert job(replace(opt, metadata=True))["verified"] == 1
-    assert (
-        json.loads((opt.out / ".wikifetch/metadata/Photo.jpg.json").read_text())["credits"][
-            "LicenseShortName"
-        ]
-        == "CC0"
-    )
+    metadata = opt.out / cache / "metadata/Photo.jpg.json"
+    assert json.loads(metadata.read_text(encoding="utf-8"))["credits"]["LicenseShortName"] == "CC0"
 
 
 def test_conflict_and_checksum(job, opt, monkeypatch):
@@ -193,6 +217,19 @@ def test_conflict_and_checksum(job, opt, monkeypatch):
     monkeypatch.setattr(Network, "get", lambda *a, **kw: Response([DATA]))
     assert job(overwrite)["downloaded"] == 1
     assert dest.read_bytes() == DATA
+
+
+def test_destination_created_during_download(job, opt, monkeypatch):
+    dest = opt.out / "Photo.jpg"
+
+    def fetch(*args, **kwargs):
+        dest.write_bytes(b"Existing file")
+        return Response([DATA])
+
+    monkeypatch.setattr(Network, "get", fetch)
+    assert job()["failed"] == 1
+    assert dest.read_bytes() == b"Existing file"
+    assert next((opt.out / ".komunejo").glob("*.part")).read_bytes() == DATA
 
 
 def test_retry_after_maxlag_and_agent(opt, monkeypatch):
@@ -210,7 +247,7 @@ def test_retry_after_maxlag_and_agent(opt, monkeypatch):
 
     monkeypatch.setattr(requests.Session, "get", fetch)
     now = [100]
-    monkeypatch.setattr("wikifetch.network.time.monotonic", lambda: now[0])
+    monkeypatch.setattr("komunejo.network.time.monotonic", lambda: now[0])
     events = []
     net = Network(
         replace(opt, retries=2), threading.Event(), lambda kind, **data: events.append(kind)
@@ -229,12 +266,25 @@ def test_stop_and_lock(opt):
         run([source("Category:Foo")], opt, lambda e: None)
 
 
+def test_lock_between_processes():
+    command = [
+        sys.executable,
+        "-c",
+        "from komunejo.engine import run_lock\nwith run_lock(): pass",
+    ]
+    with run_lock():
+        result = subprocess.run(command, capture_output=True, text=True, timeout=10)
+        assert result.returncode != 0
+        assert "Komunejo is already running a job" in result.stderr
+    subprocess.run(command, check=True, timeout=10)
+
+
 def test_cli_config_and_json(monkeypatch, capsys, opt, job):
-    monkeypatch.setattr("sys.argv", ["wikifetch", "--contact", CONTACT, "--save-contact"])
+    monkeypatch.setattr("sys.argv", ["komunejo", "--contact", CONTACT, "--save-contact"])
     assert main() == 0
     assert model.contact_default() == CONTACT
     monkeypatch.setattr(
-        "sys.argv", ["wikifetch", "--dry-run", "Category:X", "-o", str(opt.out), "--json"]
+        "sys.argv", ["komunejo", "--dry-run", "Category:X", "-o", str(opt.out), "--json"]
     )
     assert main() == 0
     events = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
@@ -242,15 +292,33 @@ def test_cli_config_and_json(monkeypatch, capsys, opt, job):
     assert not opt.out.exists()
 
 
-def test_gui(opt, job, monkeypatch):
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows console encoding")
+def test_windows_cli_redirects_utf8(monkeypatch):
+    monkeypatch.delenv("PYTHONIOENCODING", raising=False)
+    env = {**os.environ, "PYTHONUTF8": "0"}
+    result = subprocess.run(
+        [sys.executable, "-m", "komunejo", "--contact", CONTACT, "海|"],
+        capture_output=True,
+        env=env,
+        timeout=10,
+    )
+    assert result.returncode == 2
+    assert "Invalid wiki title: '海|'" in result.stderr.decode("utf-8")
+
+
+def test_gui(opt, job, monkeypatch, tmp_path):
     monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
     pytest.importorskip("PyQt6")
-    from PyQt6.QtCore import QEventLoop, QTimer
+    from PyQt6.QtCore import QEventLoop, QSettings, QTimer
 
-    from wikifetch.gui import Window, create_app
+    from komunejo import gui
 
-    app = create_app()
-    win = Window([source("File:Photo.jpg")], opt.out, CONTACT)
+    settings = tmp_path / "gui.ini"
+    monkeypatch.setattr(
+        gui, "QSettings", lambda *_: QSettings(str(settings), QSettings.Format.IniFormat)
+    )
+    app = gui.create_app()
+    win = gui.Window([source("File:Photo.jpg")], opt.out, CONTACT)
     win.show()
     app.processEvents()
     assert not win.options.isVisible()
@@ -279,7 +347,7 @@ def test_gui(opt, job, monkeypatch):
         assert win.table.item(0, 3).text() == state
         assert win.job.opt.depth == 2 and not win.progress.isVisible()
     win.close()
-    restored = Window(contact=CONTACT)
+    restored = gui.Window(contact=CONTACT)
     assert restored.depth.value() == 2 and restored.recursive.isChecked()
     assert restored.input.toPlainText() == "File:Photo.jpg"
     assert restored.options.isHidden()
@@ -316,7 +384,7 @@ def test_concurrent_transfers(monkeypatch, opt):
 
 def test_shared_speed_budget(monkeypatch, opt):
     net = Network(opt, threading.Event(), lambda *args, **kw: None)
-    monkeypatch.setattr("wikifetch.network.time.monotonic", lambda: 100)
+    monkeypatch.setattr("komunejo.network.time.monotonic", lambda: 100)
     delays = []
     net.wait = delays.append
     net.throttle(1_500_000)

@@ -73,7 +73,7 @@ class Network:
             session = requests.Session()
             session.headers.update(
                 {
-                    "User-Agent": f"WikiFetch/{__version__} ({self.opt.contact}) requests/{requests.__version__}",
+                    "User-Agent": f"Komunejo/{__version__} ({self.opt.contact}) requests/{requests.__version__}",
                     "Accept-Encoding": "gzip",
                 }
             )
