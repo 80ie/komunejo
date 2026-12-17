@@ -1,6 +1,6 @@
 # Komunejo
 
-Download original images from Wikimedia Commons, Wikipedia, and other Wikimedia projects.
+Download images from Wikimedia Commons, Wikipedia, and other Wikimedia projects.
 
 ![Komunejo downloading images from the Sea otter article with Advanced settings open and the progress bar visible](docs/preview.png)
 
@@ -28,7 +28,7 @@ Accepted sources: URL, `Category:Birds`, or `File:Example.jpg` (one per line).
 
 The [Wikimedia User Agent Policy](https://foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_User-Agent_Policy) requires that a public profile URL or email be sent with requests. You will be prompted to input that on first use. You can also set `KOMUNEJO_CONTACT` or run `komunejo --contact you@example.org --save-contact` with your own email.
 
-Run the same job in the same folder to resume interrupted downloads. Komunejo verifies the size and SHA-1 of each image before saving it. Existing files with different content are preserved unless you opt into replacement.
+Run the same job in the same folder to resume interrupted downloads. Image checksums are verified automatically before saving. Existing files with different content are preserved unless you opt into replacement.
 
 ## Command line
 
@@ -40,7 +40,3 @@ komunejo --help
 ```
 
 Use `--gui` to open the sources and output folder in the desktop app. Use `--list -` to read filenames or wiki URLs from standard input.
-
-## Upgrading from Python
-
-Use the native `komunejo` and `komunejo-gui` commands in place of the old Python entry points. If you used a virtual environment, deactivate it so the old commands do not take precedence. The native app reads the existing contact, GUI settings, and partial downloads in `.komunejo` or `.wikifetch`. No conversion is needed.
