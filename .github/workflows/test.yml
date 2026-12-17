@@ -1,33 +1,179 @@
 name: Tests
 
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Create a draft release from main, e.g. v1.0.0
+        type: string
 
 permissions:
   contents: read
+
+env:
+  QT_VERSION: '6.10.3'
 
 jobs:
   tests:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        gui: ["ON"]
         include:
-          - os: ubuntu-latest
-            gui: "OFF"
+          - os: ubuntu-24.04
+            gui: 'ON'
+            package: linux-x64
+          - os: ubuntu-24.04
+            gui: 'OFF'
+          - os: macos-latest
+            gui: 'ON'
+            package: macos-universal
+          - os: windows-latest
+            gui: 'ON'
+            package: windows-x64
     runs-on: ${{ matrix.os }}
+    env:
+      RELEASE_TAG: ${{ github.ref == 'refs/heads/main' && inputs.release_tag || '' }}
     steps:
       - uses: actions/checkout@v6
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgl1-mesa-dev libegl1 libxkbcommon-x11-0
+          sudo apt-get install -y --no-install-recommends qt6-base-dev qt6-svg-dev dpkg-dev
       - uses: jurplel/install-qt-action@v4
+        if: runner.os != 'Linux'
         with:
-          version: '6.8.3'
+          version: ${{ env.QT_VERSION }}
           cache: true
-      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKOMUNEJO_GUI=${{ matrix.gui }}
+      - name: Configure
+        shell: bash
+        run: |
+          args=()
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            args+=('-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0)
+          fi
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKOMUNEJO_GUI=${{ matrix.gui }} "${args[@]}"
       - run: cmake --build build --config Release --parallel
       - run: ctest --test-dir build -C Release --output-on-failure
       - run: cmake --install build --config Release --prefix stage
+      - name: Check release version
+        if: env.RELEASE_TAG != '' && matrix.package
+        shell: bash
+        run: |
+          version=$(sed -n 's/^CMAKE_PROJECT_VERSION:STATIC=//p' build/CMakeCache.txt | tr -d '\r')
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || "$RELEASE_TAG" != "v$version" ]]; then
+            echo "::error::Release tag must match CMake project version v$version"
+            exit 1
+          fi
+          mkdir -p dist
+      - name: Include Qt license notices
+        if: env.RELEASE_TAG != '' && (runner.os == 'macOS' || runner.os == 'Windows')
+        shell: bash
+        run: |
+          mkdir -p stage/Qt-Licenses
+          for license in LGPL-3.0-only GPL-3.0-only; do
+            curl -fsSL --retry 3 "https://raw.githubusercontent.com/qt/qtbase/v$QT_VERSION/LICENSES/$license.txt" \
+              -o "stage/Qt-Licenses/$license.txt"
+          done
+          cat > stage/Qt-Licenses/README.txt <<NOTICE
+          Komunejo uses Qt $QT_VERSION under the GNU Lesser General Public License,
+          version 3. The bundled Qt libraries are dynamically linked.
+          Qt and its contributors retain copyright in these libraries.
+
+          Qt source code and third-party notices:
+          https://download.qt.io/archive/qt/${QT_VERSION%.*}/$QT_VERSION/submodules/
+          https://doc.qt.io/qt-${QT_VERSION%.*}/licenses-used-in-qt.html
+          NOTICE
+      - name: Package and test Ubuntu build
+        if: env.RELEASE_TAG != '' && matrix.package == 'linux-x64'
+        shell: bash
+        run: |
+          cpack --config build/CPackConfig.cmake -C Release -B packages
+          package="dist/komunejo-$RELEASE_TAG-ubuntu-24.04-x64.deb"
+          mv packages/komunejo_*_amd64.deb "$package"
+          dpkg-deb --info "$package"
+          sudo apt-get install -y "./$package"
+          [[ "$(komunejo --version)" == "Komunejo ${RELEASE_TAG#v}" ]]
+          QT_QPA_PLATFORM=offscreen komunejo-gui --version
+      - name: Package and test macOS build
+        if: env.RELEASE_TAG != '' && matrix.package == 'macos-universal'
+        shell: bash
+        run: |
+          app=stage/Komunejo.app
+          gui="$app/Contents/MacOS/Komunejo"
+          cli="$app/Contents/MacOS/komunejo-cli"
+          mv stage/bin/komunejo "$cli"
+          mkdir -p "$app/Contents/Resources"
+          mv stage/Qt-Licenses "$app/Contents/Resources/"
+          macdeployqt "$app" "-executable=$cli" -no-strip
+          lipo "$gui" -verify_arch arm64 x86_64
+          lipo "$cli" -verify_arch arm64 x86_64
+          codesign --verify --deep --strict "$app"
+          unset QT_PLUGIN_PATH QML2_IMPORT_PATH
+          [[ "$("$cli" --version)" == "Komunejo ${RELEASE_TAG#v}" ]]
+          "$gui" --version
+          ditto -c -k --sequesterRsrc --keepParent "$app" "dist/komunejo-$RELEASE_TAG-macos-universal.zip"
+      - name: Package and test Windows build
+        if: env.RELEASE_TAG != '' && matrix.package == 'windows-x64'
+        shell: pwsh
+        run: |
+          windeployqt --release --no-translations --no-compiler-runtime --no-opengl-sw --exclude-plugins qopensslbackend stage/bin/komunejo-gui.exe
+          if ($LASTEXITCODE -ne 0) { throw 'windeployqt failed' }
+          if (!(Test-Path stage/bin/tls/qschannelbackend.dll)) { throw 'Schannel plugin missing' }
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          Remove-Item Env:QT_PLUGIN_PATH, Env:QML2_IMPORT_PATH -ErrorAction SilentlyContinue
+          $version = & ./stage/bin/komunejo.exe --gui --version
+          if ($LASTEXITCODE -ne 0 -or $version -ne "Komunejo $($env:RELEASE_TAG.Substring(1))") {
+            throw "Unexpected packaged version: $version"
+          }
+          $gui = Start-Process ./stage/bin/komunejo-gui.exe -ArgumentList '--version' -PassThru -Wait
+          if ($gui.ExitCode -ne 0) { throw "GUI exited with code $($gui.ExitCode)" }
+          Compress-Archive -Path stage/bin, stage/Qt-Licenses -DestinationPath "dist/komunejo-$env:RELEASE_TAG-windows-x64.zip"
+      - uses: actions/upload-artifact@v6
+        if: env.RELEASE_TAG != '' && matrix.package
+        with:
+          name: komunejo-${{ matrix.package }}
+          path: dist/*
+          if-no-files-found: error
+
+  draft-release:
+    if: github.ref == 'refs/heads/main' && inputs.release_tag != ''
+    needs: tests
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ inputs.release_tag }}
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: komunejo-*
+          merge-multiple: true
+          path: dist
+      - name: Create draft with binaries and SHA-256 checksums
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          packages=(
+            "komunejo-$RELEASE_TAG-macos-universal.zip"
+            "komunejo-$RELEASE_TAG-windows-x64.zip"
+            "komunejo-$RELEASE_TAG-ubuntu-24.04-x64.deb"
+          )
+          sha256sum "${packages[@]}" > SHA256SUMS.txt
+          cat > notes.md <<'NOTES'
+          Download the package for your operating system.
+
+          - **macOS 13 or later, Apple silicon and Intel** — Extract the ZIP and open Komunejo.app. The app uses ad-hoc signing. The CLI is at `Komunejo.app/Contents/MacOS/komunejo-cli`.
+          - **Windows x64** — Extract the ZIP and open `bin/komunejo-gui.exe`, or use `bin/komunejo.exe` from a terminal. Install the [Microsoft Visual C++ x64 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/) if needed.
+          - **Ubuntu 24.04 x64** — Install the downloaded DEB with `sudo apt install ./komunejo-*.deb`.
+
+          NOTES
+          printf 'Qt source for the macOS and Windows packages is available from the [Qt source archive](https://download.qt.io/archive/qt/%s/%s/submodules/).\n' \
+            "${QT_VERSION%.*}" "$QT_VERSION" >> notes.md
+          gh release create "$RELEASE_TAG" "${packages[@]}" SHA256SUMS.txt \
+            --draft --title "Komunejo $RELEASE_TAG" --target "$GITHUB_SHA" --notes-file notes.md

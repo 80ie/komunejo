@@ -4,6 +4,16 @@ Download images from Wikimedia Commons, Wikipedia, and other Wikimedia projects.
 
 ![Komunejo downloading images from the Sea otter article with Advanced settings open and the progress bar visible](docs/preview.png)
 
+## Downloads
+
+Get release binaries from [GitHub Releases](https://github.com/80ie/komunejo/releases).
+
+- **macOS 13 or later** (Apple silicon and Intel). Extract the ZIP and open `Komunejo.app`. The CLI is at `Komunejo.app/Contents/MacOS/komunejo-cli`.
+- **Windows x64**. Extract the ZIP and run `bin\komunejo-gui.exe`, or use `bin\komunejo.exe` from a terminal. Install the [Microsoft Visual C++ x64 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/) if needed.
+- **Ubuntu 24.04 x64**. Install the downloaded package with `sudo apt install ./komunejo-*.deb`. Launch Komunejo from the application menu or run `komunejo` in a terminal.
+
+To prepare a release, run the **Tests** workflow on `main` with `release_tag` set to `v` followed by the version in `CMakeLists.txt`. After the tests and package checks pass, GitHub creates a draft with the binaries and their SHA-256 checksums.
+
 ## Build
 
 Komunejo uses C++17, CMake 3.21 or later, and Qt 6.4 or later. The command line uses Qt Core and Network. The desktop window also uses Widgets and SVG. Tests use Qt Test.
@@ -19,7 +29,7 @@ ctest --test-dir build -C Release --output-on-failure
 cmake --install build --config Release --prefix build/install
 ```
 
-Launch `build/install/bin/komunejo-gui` or `build\install\bin\komunejo-gui.exe` on Windows. The installed programs use your Qt runtime. On Linux, `./install-local.sh` builds and installs both commands and a desktop entry under `~/.local`.
+Launch `build/install/bin/komunejo-gui` on Linux, `build/install/Komunejo.app` on macOS, or `build\install\bin\komunejo-gui.exe` on Windows. The installed programs use your Qt runtime. On Linux, `./install-local.sh` builds and installs both commands and a desktop entry under `~/.local`.
 
 For a CLI-only build, add `-DKOMUNEJO_GUI=OFF` to the configure command. To omit tests and the Qt Test dependency, add `-DBUILD_TESTING=OFF`. Tests use a local HTTP server and run the GUI offscreen.
 
