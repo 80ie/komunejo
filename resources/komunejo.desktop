@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Komunejo
+Comment=Download and verify Wikimedia images
+Exec=komunejo-gui %U
+Icon=komunejo
+Terminal=false
+Categories=Network;Qt;
+Keywords=Wikimedia;Commons;Wikipedia;Images;Downloader;
