@@ -24,10 +24,9 @@ Launch `build/install/bin/komunejo-gui` or `build\install\bin\komunejo-gui.exe` 
 For a CLI-only build, add `-DKOMUNEJO_GUI=OFF` to the configure command. To omit tests and the Qt Test dependency, add `-DBUILD_TESTING=OFF`. Tests use a local HTTP server and run the GUI offscreen.
 
 ## Usage
+Accepted sources: URL, `Category:Birds`, or `File:Example.jpg` (one per line). 
 
-Paste a wiki URL, `Category:Birds`, or `File:Example.jpg` into **Source**, one per line. Choose a folder under **Path**. Click **Preview** to see the matches, then **Download** to save them.
-
-On first use, enter a public profile URL or email. Komunejo sends it to Wikimedia in the User-Agent header. You can also set `KOMUNEJO_CONTACT` or run `komunejo --contact you@example.org --save-contact` with your own email.
+The [Wikimedia User Agent Policy](https://foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_User-Agent_Policy) requires that a public profile URL or email be sent with requests. You will be prompted to input that on first use. You can also set `KOMUNEJO_CONTACT` or run `komunejo --contact you@example.org --save-contact` with your own email.
 
 Run the same job in the same folder to resume interrupted downloads. Komunejo verifies the size and SHA-1 of each image before saving it. Existing files with different content are preserved unless you opt into replacement.
 
