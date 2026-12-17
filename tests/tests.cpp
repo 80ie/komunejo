@@ -23,7 +23,6 @@
 using namespace komunejo;
 
 static const QByteArray data = "first chunk" + QByteArray("🦦").repeated(100);
-static const QString contact = "https://example.com/user";
 
 static QJsonObject page(QString name = "Photo.jpg", QString mime = "image/jpeg",
                         QByteArray content = data) {
@@ -77,12 +76,9 @@ private slots:
         QVERIFY(temp->isValid());
         qputenv("XDG_CONFIG_HOME", temp->filePath("config").toLocal8Bit());
         qputenv("XDG_STATE_HOME", temp->filePath("state").toLocal8Bit());
-        qunsetenv("KOMUNEJO_CONTACT");
-        qunsetenv("WIKIFETCH_CONTACT");
         executable = QString::fromUtf8(KOMUNEJO_BINARY);
         opt = Options{};
         opt.out = temp->filePath("images");
-        opt.contact = contact;
         opt.retries = 0;
         stop = false;
     }
@@ -120,8 +116,6 @@ private slots:
     }
 
     void validation() {
-        for (auto bad : {"", "x@x.org\nwho", "x@x.org\n", "user", "ü@x.org", "x@x.org (extra)"})
-            QVERIFY_EXCEPTION_THROWN(saveContact(bad), Error);
         opt.jobs = 3;
         QVERIFY_EXCEPTION_THROWN(opt.validate(), Error);
         opt.jobs = 2;
@@ -130,14 +124,6 @@ private slots:
         opt.mbps = 24;
         opt.extensions = "jpg;png";
         QVERIFY_EXCEPTION_THROWN(opt.validate(), Error);
-        atomicWrite(temp->filePath("config/wikifetch/contact"), "old@example.org");
-        QCOMPARE(defaultContact(), "old@example.org");
-        saveContact(contact);
-        QCOMPARE(defaultContact(), contact);
-        qputenv("WIKIFETCH_CONTACT", "legacy@example.org");
-        QCOMPARE(defaultContact(), "legacy@example.org");
-        qputenv("KOMUNEJO_CONTACT", "new@example.org");
-        QCOMPARE(defaultContact(), "new@example.org");
     }
 
     void cycle_data() {
@@ -351,8 +337,7 @@ private slots:
         QVERIFY(stats["seconds"].toDouble() >= 16);
         QCOMPARE(server.requests().size(), 3);
         for (const auto &req : server.requests()) {
-            QVERIFY(req.headers.contains(contact.toUtf8()));
-            QVERIFY(req.headers.contains("Komunejo/" KOMUNEJO_VERSION));
+            QVERIFY(req.headers.contains("Komunejo/" KOMUNEJO_VERSION " (https://github.com/80ie/komunejo) Qt/"));
             QVERIFY(req.headers.contains("commons.wikimedia.org"));
             QCOMPARE(req.param("maxlag"), "5");
         }
@@ -375,7 +360,7 @@ private slots:
                 return;
             QVERIFY_EXCEPTION_THROWN(runJob(server), Error);
             QProcess process;
-            process.start(executable, {"--contact", contact, "-n", "Category:Foo"});
+            process.start(executable, {"-n", "Category:Foo"});
             QVERIFY(process.waitForFinished(5000));
             QCOMPARE(process.exitCode(), 2);
             QVERIFY(process.readAllStandardError().contains("Komunejo is already running a job"));
@@ -433,8 +418,6 @@ private slots:
             args.prepend("komunejo");
             return command(args, out, err, {}, server.factory());
         };
-        QCOMPARE(cmd({"--contact", contact, "--save-contact"}), 0);
-        QCOMPARE(defaultContact(), contact);
         QCOMPARE(cmd({"-n", "Category:X", "--outfolder", opt.out, "--json"}), 0);
         auto lines = output.trimmed().split('\n');
         QStringList names;
@@ -453,7 +436,7 @@ private slots:
         QCOMPARE(cmd({"--mbps", "nan", "Foo"}), 2);
         QCOMPARE(server.requests().size(), 2);
         QProcess process;
-        process.start(executable, {"--contact", contact, "海|"});
+        process.start(executable, {"海|"});
         QVERIFY(process.waitForFinished(5000));
         QCOMPARE(process.exitCode(), 2);
         QVERIFY(process.readAllStandardError().contains("Invalid wiki title: '海|'"));
@@ -468,7 +451,7 @@ private slots:
         previous.setValue("depth", 3);
         previous.sync();
         Server server(normal);
-        Window win({source("File:Photo.jpg")}, opt.out, contact, server.factory());
+        Window win({source("File:Photo.jpg")}, opt.out, server.factory());
         win.show();
         QCoreApplication::processEvents();
         auto input = win.findChild<QPlainTextEdit *>();
@@ -498,7 +481,7 @@ private slots:
             QVERIFY(!win.findChild<QProgressBar *>()->isVisible());
         }
         win.close();
-        Window restored({}, {}, contact, server.factory());
+        Window restored({}, {}, server.factory());
         QCOMPARE(restored.findChild<QSpinBox *>("depth")->value(), 2);
         QVERIFY(restored.findChild<QCheckBox *>("recursive")->isChecked());
         QCOMPARE(restored.findChild<QPlainTextEdit *>()->toPlainText(), "File:Photo.jpg");

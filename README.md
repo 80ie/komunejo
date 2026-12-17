@@ -36,7 +36,7 @@ For a CLI-only build, add `-DKOMUNEJO_GUI=OFF` to the configure command. To omit
 ## Usage
 Accepted sources: URL, `Category:Birds`, or `File:Example.jpg` (one per line). 
 
-The [Wikimedia User Agent Policy](https://foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_User-Agent_Policy) requires that a public profile URL or email be sent with requests. You will be prompted to input that on first use. You can also set `KOMUNEJO_CONTACT` or run `komunejo --contact you@example.org --save-contact` with your own email.
+Following the [Wikimedia User-Agent Policy](https://foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_User-Agent_Policy), requests identify themselves as `Komunejo/<version> (https://github.com/80ie/komunejo)`, so no personal details are needed.
 
 Run the same job in the same folder to resume interrupted downloads. Image checksums are verified automatically before saving. Existing files with different content are preserved unless you opt into replacement.
 

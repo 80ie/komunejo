@@ -70,8 +70,7 @@ void Network::get(QNetworkRequest request, const std::function<void(const QNetwo
     }
     if (!managers.hasLocalData())
         managers.setLocalData(factory ? factory() : new QNetworkAccessManager);
-    request.setRawHeader("User-Agent", "Komunejo/" KOMUNEJO_VERSION " (" + opt.contact.toUtf8() +
-                                           ") Qt/" QT_VERSION_STR);
+    request.setRawHeader("User-Agent", "Komunejo/" KOMUNEJO_VERSION " (https://github.com/80ie/komunejo) Qt/" QT_VERSION_STR);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                          QNetworkRequest::ManualRedirectPolicy);
     request.setTransferTimeout(30000);

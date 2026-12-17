@@ -21,8 +21,8 @@ class RunLock {
     QFile file;
 
 public:
-    RunLock() : file(userDir(true) + "/running.lock") {
-        if (!QDir().mkpath(userDir(true)) || !file.open(QIODevice::ReadWrite))
+    RunLock() : file(stateDir() + "/running.lock") {
+        if (!QDir().mkpath(stateDir()) || !file.open(QIODevice::ReadWrite))
             throw Error("Cannot open job lock: " + file.fileName());
 #ifdef Q_OS_WIN
         auto handle = reinterpret_cast<HANDLE>(_get_osfhandle(file.handle()));

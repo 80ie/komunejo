@@ -25,7 +25,7 @@ int main(int argc, char **argv) {
 #endif
         return komunejo::command(args, out, err, [&](const auto &sources, const auto &options) {
             app.setDesktopFileName("komunejo");
-            komunejo::Window window(sources, options.out, options.contact);
+            komunejo::Window window(sources, options.out);
             window.show();
             return app.exec();
         });

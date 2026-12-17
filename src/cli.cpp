@@ -48,8 +48,6 @@ static void configure(QCommandLineParser &parser) {
          {"overwrite", "Replace differing files only after verifying the new copy."},
          {{"m", "metadata"}, "Save credit and license JSON under .komunejo/metadata/."},
          {{"n", "dry-run"}, "List matching images without writing downloads."},
-         {"contact", "Public email or profile URL for Wikimedia (or KOMUNEJO_CONTACT).", "contact"},
-         {"save-contact", "Remember --contact for both CLI and GUI."},
          {"json", "Stream newline-delimited JSON events to stdout."},
          {{"q", "quiet"}, "Only show errors and dry-run results."}});
 }
@@ -120,7 +118,6 @@ int command(const QStringList &args, QTextStream &out, QTextStream &err, const L
         if (parser.isSet("recursive") && parser.isSet("depth"))
             throw Error("--recursive and --depth are mutually exclusive");
         Options opt;
-        opt.contact = parser.isSet("contact") ? parser.value("contact") : defaultContact();
         opt.out = expandPath(parser.value("output"));
         opt.depth = integer("depth");
         if (opt.depth < 0)
@@ -138,8 +135,6 @@ int command(const QStringList &args, QTextStream &out, QTextStream &err, const L
         opt.dryRun = parser.isSet("dry-run");
         opt.metadata = parser.isSet("metadata");
         opt.overwrite = parser.isSet("overwrite");
-        if (parser.isSet("save-contact"))
-            saveContact(opt.contact);
         QList<Source> sources;
         auto host = parser.value("domain");
         auto append = [&](const QStringList &values, std::optional<Kind> kind = {}) {
@@ -157,17 +152,8 @@ int command(const QStringList &args, QTextStream &out, QTextStream &err, const L
                 throw Error("This build has no GUI. Rebuild with KOMUNEJO_GUI=ON.");
             return launch(sources, opt);
         }
-        if (sources.isEmpty()) {
-            if (parser.isSet("save-contact"))
-                return 0;
+        if (sources.isEmpty())
             throw Error("provide a source or use --gui");
-        }
-        if (opt.contact.isEmpty() && terminal(stdin) && !json && !quiet) {
-            err << "Wikimedia requests a contact in the User-Agent. Saved locally for the GUI and CLI.\n"
-                << "Public profile URL or email: " << Qt::flush;
-            opt.contact = QTextStream(stdin).readLine().trimmed();
-            saveContact(opt.contact);
-        }
         if (opt.out.isEmpty()) {
             const auto &first = sources.first();
             opt.out = sources.size() == 1 && first.kind != Kind::File

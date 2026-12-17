@@ -19,8 +19,7 @@ class QVBoxLayout;
 namespace komunejo {
 class Window : public QWidget {
 public:
-    Window(const QList<Source> &sources = {}, const QString &out = {}, const QString &contact = {},
-           ManagerFactory factory = {});
+    Window(const QList<Source> &sources = {}, const QString &out = {}, ManagerFactory factory = {});
     ~Window() override;
 
 protected:
@@ -35,7 +34,6 @@ private:
     void remember();
     void importList();
     void openFolder();
-    bool editContact();
     void start(bool preview);
     void cancel();
     void busy(bool running);
@@ -45,7 +43,6 @@ private:
 
     QSettings settings{QSettings::defaultFormat(), QSettings::UserScope, "Komunejo", "Komunejo"};
     QHash<QString, QWidget *> controls;
-    QString contact;
     ManagerFactory factory;
     QWidget *panel, *options;
     QPlainTextEdit *input;

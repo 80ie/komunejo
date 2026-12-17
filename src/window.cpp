@@ -5,7 +5,6 @@
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QHeaderView>
-#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -110,9 +109,8 @@ static QString sourceText(const QList<Source> &sources) {
     return urls.join('\n');
 }
 
-Window::Window(const QList<Source> &sources, const QString &out, const QString &contact,
-               ManagerFactory factory)
-    : contact(contact.isEmpty() ? defaultContact() : contact), factory(std::move(factory)) {
+Window::Window(const QList<Source> &sources, const QString &out, ManagerFactory factory)
+    : factory(std::move(factory)) {
     if (settings.allKeys().isEmpty()) {
         QSettings previous(QSettings::defaultFormat(), QSettings::UserScope, "WikiFetch", "WikiFetch");
         for (const auto &key : previous.allKeys())
@@ -259,14 +257,11 @@ void Window::buildOptions() {
     metadata->setToolTip("Write credits and license data as JSON");
     overwrite = new QCheckBox("Replace differing files");
     overwrite->setToolTip("Replace only after checksum verification");
-    auto identity = button("Contact…");
-    connect(identity, &QPushButton::clicked, this, &Window::editContact);
     right->addRow("Parallel files", jobs);
     right->addRow("Speed limit", speed);
     right->addRow("Retries", retries);
     right->addRow(metadata);
     right->addRow(overwrite);
-    right->addRow(identity);
     controls = {
         {"domain", domain}, {"recursive", recursive}, {"depth", depth},     {"limit", limit},
         {"ext", ext},       {"min_w", minWidth},      {"min_h", minHeight}, {"max_mb", maxMb},
@@ -395,26 +390,6 @@ void Window::openFolder() {
         QMessageBox::information(this, "Save folder", "This folder will be created when you download.");
 }
 
-bool Window::editContact() {
-    bool ok;
-    auto value =
-        QInputDialog::getText(
-            this, "Wikimedia contact",
-            "Public profile URL or email for Wikimedia\nSaved locally and sent in request headers",
-            QLineEdit::Normal, contact, &ok)
-            .trimmed();
-    if (!ok)
-        return false;
-    try {
-        saveContact(value);
-        contact = value;
-        return true;
-    } catch (const Error &e) {
-        QMessageBox::warning(this, "Cannot save contact", QString::fromUtf8(e.what()));
-        return false;
-    }
-}
-
 void Window::start(bool isPreview) {
     QList<Source> sources;
     Options opt;
@@ -427,10 +402,7 @@ void Window::start(bool isPreview) {
             status->setText("No sources");
             return;
         }
-        if (contact.isEmpty() && !editContact())
-            return;
         opt.out = expandPath(path->text().trimmed());
-        opt.contact = contact;
         opt.depth = recursive->isChecked() ? (depth->value() ? depth->value() : -1) : 0;
         opt.limit = limit->value();
         opt.extensions = ext->text().trimmed();

@@ -16,42 +16,20 @@ QString expandPath(QString path) {
     return path;
 }
 
-QString userDir(bool state) {
-    auto root = qEnvironmentVariable(state ? "XDG_STATE_HOME" : "XDG_CONFIG_HOME");
+QString stateDir() {
+    auto root = qEnvironmentVariable("XDG_STATE_HOME");
     if (!root.isEmpty())
         return root + "/komunejo";
 #ifdef Q_OS_WIN
-    root = qEnvironmentVariable(state ? "LOCALAPPDATA" : "APPDATA");
+    root = qEnvironmentVariable("LOCALAPPDATA");
     if (root.isEmpty())
-        root = QDir::homePath() + (state ? "/AppData/Local" : "/AppData/Roaming");
+        root = QDir::homePath() + "/AppData/Local";
     return root + "/Komunejo";
 #elif defined(Q_OS_MACOS)
     return QDir::homePath() + "/Library/Application Support/Komunejo";
 #else
-    return QDir::homePath() + (state ? "/.local/state/komunejo" : "/.config/komunejo");
+    return QDir::homePath() + "/.local/state/komunejo";
 #endif
-}
-
-QString defaultContact() {
-    for (auto key : {"KOMUNEJO_CONTACT", "WIKIFETCH_CONTACT"}) {
-        auto value = qEnvironmentVariable(key);
-        if (!value.isEmpty())
-            return value;
-    }
-    for (auto folder : {userDir(), QFileInfo(userDir()).path() + "/wikifetch"}) {
-        QFile file(folder + "/contact");
-        if (file.open(QIODevice::ReadOnly))
-            return QString::fromUtf8(file.readAll()).trimmed();
-    }
-    return {};
-}
-
-static void checkContact(const QString &contact) {
-    static const QRegularExpression pattern(
-        R"(\A(?=[!-~]+\z)(?:https?://[^/()]+(?:/[^()]*)?|[^@()]+@[^@()]+\.[^@()]+)\z)");
-    if (!pattern.match(contact).hasMatch())
-        throw Error(
-            "Set a contact email or full public profile URL with --contact or the GUI Contact button.");
 }
 
 void atomicWrite(const QString &path, const QByteArray &data) {
@@ -63,11 +41,6 @@ void atomicWrite(const QString &path, const QByteArray &data) {
     if (!file.open(QIODevice::WriteOnly) || !file.setPermissions(QFile::ReadOwner | QFile::WriteOwner) ||
         file.write(data) != data.size() || !file.commit())
         throw Error(path + ": " + file.errorString());
-}
-
-void saveContact(const QString &value) {
-    checkContact(value);
-    atomicWrite(userDir() + "/contact", value.toUtf8() + '\n');
 }
 
 QString safeName(QString name) {
@@ -182,7 +155,6 @@ QList<Source> readList(const QString &path, const QString &host) {
 }
 
 void Options::validate() const {
-    checkContact(contact);
     if (depth < -1 || std::min({limit, minWidth, minHeight, retries}) < 0 || maxMb < 0 ||
         !std::isfinite(maxMb))
         throw Error("Limits and retries must be non-negative.");

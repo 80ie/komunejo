@@ -22,16 +22,14 @@ struct Source {
 Source source(QString text, QString host = Commons, std::optional<Kind> kind = {});
 QList<Source> readList(const QString &path, const QString &host = Commons);
 QString expandPath(QString path);
-QString userDir(bool state = false);
-QString defaultContact();
-void saveContact(const QString &value);
+QString stateDir();
 void atomicWrite(const QString &path, const QByteArray &data);
 QString safeName(QString name);
 QString filenameKey(QString name);
 QString human(double bytes);
 
 struct Options {
-    QString out, contact;
+    QString out;
     int depth = 0, limit = 0;
     QString extensions;
     int minWidth = 0, minHeight = 0;
