@@ -107,10 +107,11 @@ jobs:
           mv stage/bin/komunejo "$cli"
           mkdir -p "$app/Contents/Resources"
           mv stage/Qt-Licenses "$app/Contents/Resources/"
-          macdeployqt "$app" "-executable=$cli" -no-strip
+          macdeployqt "$app" "-executable=$cli" -no-strip -codesign=-
           lipo "$gui" -verify_arch arm64 x86_64
           lipo "$cli" -verify_arch arm64 x86_64
           codesign --verify --deep --strict "$app"
+          test -f "$app/Contents/PlugIns/tls/libqsecuretransportbackend.dylib"
           unset QT_PLUGIN_PATH QML2_IMPORT_PATH
           [[ "$("$cli" --version)" == "Komunejo ${RELEASE_TAG#v}" ]]
           "$gui" --version
