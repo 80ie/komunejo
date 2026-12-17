@@ -1,6 +1,6 @@
 # Komunejo
 
-Download images from Wikimedia Commons, Wikipedia, and other Wikimedia projects.
+Download images from Wikimedia Commons, Wikipedia, and other Wikimedia projects. A modern replacement for [Imker](https://commons.wikimedia.org/wiki/Commons:Imker_(batch_download)) with added features.
 
 ![Komunejo downloading images from the Sea otter article with Advanced settings open and the progress bar visible](docs/preview.png)
 
